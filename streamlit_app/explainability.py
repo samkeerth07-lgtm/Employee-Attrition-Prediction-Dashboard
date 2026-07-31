@@ -1,19 +1,34 @@
 import streamlit as st
+import pandas as pd
+import plotly.express as px
 import joblib
 from pathlib import Path
-import plotly.express as px
 
 def show_explainability():
 
     st.title("📈 Model Explainability")
 
-    model_path = (
-        Path(__file__).resolve().parent.parent
-        / "models"
-        / "employee_attrition_model.pkl"
+    # ============================================
+    # Base Directory
+    # ============================================
+
+    BASE_DIR = Path(__file__).resolve().parent.parent
+
+    # ============================================
+    # Load Model
+    # ============================================
+
+    model = joblib.load(
+        BASE_DIR / "models" / "employee_attrition_model.pkl"
     )
 
-    model = joblib.load(model_path)
+    # ============================================
+    # Load Feature Columns
+    # ============================================
+
+    feature_columns = joblib.load(
+        BASE_DIR / "models" / "feature_columns.pkl"
+    )
 
     st.success("Model Loaded Successfully!")
     feature_path = (

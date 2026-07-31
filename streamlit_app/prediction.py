@@ -1,10 +1,7 @@
 import streamlit as st
 import pandas as pd
 import joblib
-
-# ============================================
-# Employee Attrition Prediction Page
-# ============================================
+from pathlib import Path
 
 def show_prediction():
 
@@ -19,21 +16,25 @@ def show_prediction():
     # Load Model Files
     # ============================================
 
+    BASE_DIR = Path(__file__).resolve().parent.parent
+
     model = joblib.load(
-        r"C:\Users\DELL\Desktop\Employee_Attrition_Project\models\employee_attrition_model.pkl"
+        BASE_DIR / "models" / "employee_attrition_model.pkl"
     )
 
     scaler = joblib.load(
-        r"C:\Users\DELL\Desktop\Employee_Attrition_Project\models\scaler.pkl"
+        BASE_DIR / "models" / "scaler.pkl"
     )
 
     label_encoders = joblib.load(
-        r"C:\Users\DELL\Desktop\Employee_Attrition_Project\models\label_encoders.pkl"
+        BASE_DIR / "models" / "label_encoders.pkl"
     )
 
     feature_columns = joblib.load(
-        r"C:\Users\DELL\Desktop\Employee_Attrition_Project\models\feature_columns.pkl"
+        BASE_DIR / "models" / "feature_columns.pkl"
     )
+
+    # Continue with the rest of your Streamlit widgets...
 
     st.divider()
 

@@ -2,22 +2,34 @@ import streamlit as st
 import pandas as pd
 import joblib
 import plotly.express as px
+from pathlib import Path
 
 # ----------------------------
 # Home Page Function
 # ----------------------------
 def show_home():
 
-    # Load Dataset
-    df = pd.read_csv("C:\\Users\\DELL\\Desktop\\Employee_Attrition_Project\\data\\Palo Alto Networks.csv")
+    # Base directory
+    BASE_DIR = Path(__file__).resolve().parent.parent
 
-    # Load Model (kept for future use)
-    model = joblib.load("C:\\Users\\DELL\\Desktop\\Employee_Attrition_Project\\models\\employee_attrition_model.pkl")
+    # Load Dataset
+    data_path = BASE_DIR / "data" / "Palo Alto Networks.csv"
+    df = pd.read_csv(data_path)
+
+    # Load Model
+    model_path = BASE_DIR / "models" / "employee_attrition_model.pkl"
+    model = joblib.load(model_path)
+
+    # Your remaining code starts here...
+    st.title("🏠 HR Attrition Dashboard")
 
     # ----------------------------
     # Page Title
     # ----------------------------
     st.title("🏠 HR Attrition Dashboard")
+    st.caption(
+    "AI-Powered Employee Attrition Prediction & Workforce Analytics"
+)
 
     st.markdown("""
     Welcome to the **Employee Attrition Prediction Dashboard**.
@@ -147,3 +159,19 @@ def show_home():
         • Download reports
         """
     )
+    st.divider()
+
+st.subheader("📌 About This Dashboard")
+
+st.write("""
+This Employee Attrition Dashboard uses Machine Learning to predict
+whether an employee is likely to leave the organization.
+
+The dashboard helps HR professionals:
+
+- 👥 Monitor workforce statistics
+- 📈 Predict employee attrition
+- 📊 Analyze employee trends
+- 📉 Understand factors influencing attrition
+- 📄 Generate insights for decision making
+""")

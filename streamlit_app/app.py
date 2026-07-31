@@ -11,7 +11,16 @@ st.set_page_config(
     layout="wide"
 )
 
-st.sidebar.title("Employee Attrition Dashboard")
+st.sidebar.image(
+    "https://img.icons8.com/color/96/conference-call.png",
+    width=90
+)
+
+st.sidebar.title("HR Analytics Dashboard")
+
+st.sidebar.markdown("---")
+
+st.sidebar.write("### Navigation")
 
 page = st.sidebar.radio(
     "Navigation",
@@ -38,3 +47,16 @@ elif page == "📈 Explainability":
 
 elif page == "📄 Report":
     show_report()
+st.sidebar.markdown("---")
+
+st.sidebar.success(
+    """
+    **Employee Attrition Dashboard**
+
+    Version : 1.0
+
+    Developed By
+
+    **M. Sai Samkeerth Reddy**
+    """
+)

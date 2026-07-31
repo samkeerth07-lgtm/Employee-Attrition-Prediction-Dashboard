@@ -1,30 +1,38 @@
 import streamlit as st
 import pandas as pd
 import joblib
-
+from pathlib import Path
 from sklearn.metrics import (
     accuracy_score,
     classification_report,
     confusion_matrix
 )
 
-from pathlib import Path
-
 def show_report():
 
     st.title("📄 Model Performance Report")
 
-    dataset = pd.read_csv(
-        Path(__file__).resolve().parent.parent /
-        "data" /
-        "Palo Alto Networks.csv"
-    )
+    # ============================================
+    # Base Directory
+    # ============================================
 
-    model = joblib.load(
-        Path(__file__).resolve().parent.parent /
-        "models" /
-        "employee_attrition_model.pkl"
-    )
+    BASE_DIR = Path(__file__).resolve().parent.parent
+
+    # ============================================
+    # Load Dataset
+    # ============================================
+
+    data_path = BASE_DIR / "data" / "Palo Alto Networks.csv"
+
+    dataset = pd.read_csv(data_path)
+
+    # ============================================
+    # Load Model
+    # ============================================
+
+    model_path = BASE_DIR / "models" / "employee_attrition_model.pkl"
+
+    model = joblib.load(model_path)
 
     st.success("Dataset and Model Loaded Successfully")
     st.divider()

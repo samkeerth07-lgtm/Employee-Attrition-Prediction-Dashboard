@@ -2,14 +2,25 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 import plotly.figure_factory as ff
+from pathlib import Path
+
 def show_analytics():
 
-    st.title("📊 Workforce Analytics")
+    st.title("📊 Analytics Dashboard")
 
+    # ============================================
+    # Base Directory
+    # ============================================
+
+    BASE_DIR = Path(__file__).resolve().parent.parent
+
+    # ============================================
     # Load Dataset
-    df = pd.read_csv(
-        r"C:\Users\DELL\Desktop\Employee_Attrition_Project\data\Palo Alto Networks.csv"
-    )
+    # ============================================
+
+    data_path = BASE_DIR / "data" / "Palo Alto Networks.csv"
+
+    df = pd.read_csv(data_path)
 
     st.success("Dataset Loaded Successfully!")
 
