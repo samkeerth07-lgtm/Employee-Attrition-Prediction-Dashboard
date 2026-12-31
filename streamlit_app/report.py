@@ -32,14 +32,6 @@ def show_report():
     k3.metric("⚖️ Brier Score (Calibration)", f"{primary_test['brier_score']:.4f}")
     k4.metric("📉 Attrition Base Rate", f"{ds_info['attrition_rate_pct']:.2f}%")
 
-    st.info(
-        f"**Class Imbalance Context:** Out of **{ds_info['total_records']:,}** employees, "
-        f"**{ds_info['stayed_count']:,} ({100 - ds_info['attrition_rate_pct']:.2f}%)** stayed and "
-        f"**{ds_info['left_count']:,} ({ds_info['attrition_rate_pct']:.2f}%)** left. "
-        f"A naive majority-class baseline achieves **{ds_info['majority_class_baseline_accuracy'] * 100:.2f}%** accuracy with **0% recall**, "
-        f"which is why Precision, Recall, F1, ROC-AUC, PR-AUC, and Calibration are tracked below."
-    )
-
     tab_eval, tab_comp, tab_cal, tab_data = st.tabs([
         "📊 Confusion Matrix & CV",
         "🔬 Pipeline Comparison",
