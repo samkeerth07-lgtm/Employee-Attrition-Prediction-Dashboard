@@ -2,7 +2,6 @@ from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
-import plotly.figure_factory as ff
 import streamlit as st
 
 
@@ -121,13 +120,14 @@ def show_analytics():
     with st.expander("🔥 Numeric Feature Correlation Heatmap", expanded=False):
         numeric_df = df.drop(columns=["EmployeeID"]).select_dtypes(include=["int64", "float64"])
         corr = numeric_df.corr().round(2)
-        heatmap = ff.create_annotated_heatmap(
-            z=corr.values,
-            x=list(corr.columns),
-            y=list(corr.index),
-            annotation_text=corr.values,
-            colorscale="RdBu",
-            showscale=True,
+        heatmap = px.imshow(
+            corr,
+            text_auto=".2f",
+            color_continuous_scale="RdBu_r",
+            zmin=-1,
+            zmax=1,
+            aspect="auto",
+            title="Numeric Feature Correlation Matrix",
         )
         heatmap.update_layout(height=750)
         st.plotly_chart(heatmap, use_container_width=True)
