@@ -1,202 +1,133 @@
-import streamlit as st
+from pathlib import Path
+
 import pandas as pd
 import plotly.express as px
 import plotly.figure_factory as ff
-from pathlib import Path
+import streamlit as st
+
 
 def show_analytics():
-
-    st.title("📊 Analytics Dashboard")
-
-    # ============================================
-    # Base Directory
-    # ============================================
+    st.title("📊 Workforce Analytics")
+    st.caption("Attrition Rates, Role Breakdowns, Distributions & Feature Correlations")
 
     BASE_DIR = Path(__file__).resolve().parent.parent
-
-    # ============================================
-    # Load Dataset
-    # ============================================
-
     data_path = BASE_DIR / "data" / "Palo Alto Networks.csv"
-
     df = pd.read_csv(data_path)
-
-    st.success("Dataset Loaded Successfully!")
-
-    st.write("Dataset Shape:", df.shape)
-
-    st.dataframe(df.head())
-    # -----------------------------
-# KPI Cards
-# -----------------------------
+    df_plot = df.copy()
+    df_plot["AttritionLabel"] = df_plot["Attrition"].map({0: "Stayed", 1: "Left"})
 
     total_employees = len(df)
-
-    employees_left = df["Attrition"].sum()
-
+    employees_left = int(df["Attrition"].sum())
     attrition_rate = (employees_left / total_employees) * 100
-
-    average_income = df["MonthlyIncome"].mean()
+    overtime_attrition = df[df["OverTime"] == "Yes"]["Attrition"].mean() * 100
 
     col1, col2, col3, col4 = st.columns(4)
-
-    with col1:
-        st.metric(
-            "👥 Total Employees",
-            total_employees
-        )
-
-    with col2:
-        st.metric(
-            "🚪 Employees Left",
-            employees_left
-        )
-
-    with col3:
-        st.metric(
-            "📈 Attrition Rate",
-            f"{attrition_rate:.2f}%"
-        )
-
-    with col4:
-        st.metric(
-            "💰 Avg Monthly Income",
-            f"₹{average_income:,.0f}"
-        )
+    col1.metric("👥 Total Employees", f"{total_employees:,}")
+    col2.metric("🚪 Employees Left", f"{employees_left:,}")
+    col3.metric("📈 Overall Attrition Rate", f"{attrition_rate:.2f}%")
+    col4.metric("⏱ OverTime Attrition Rate", f"{overtime_attrition:.2f}%")
 
     st.divider()
-    st.subheader("🏢 Employees by Department")
 
-    department = (
-        df["Department"]
-        .value_counts()
+    c1, c2 = st.columns(2)
+    with c1:
+        dept_stats = (
+            df.groupby("Department")
+            .agg(Total=("Attrition", "count"), Left=("Attrition", "sum"))
+            .reset_index()
+        )
+        dept_stats["Attrition Rate (%)"] = (dept_stats["Left"] / dept_stats["Total"] * 100).round(2)
+        fig_dept = px.bar(
+            dept_stats.sort_values("Attrition Rate (%)", ascending=False),
+            x="Department",
+            y="Attrition Rate (%)",
+            text="Attrition Rate (%)",
+            hover_data=["Total", "Left"],
+            color="Department",
+            title="Attrition Rate (%) by Department",
+        )
+        fig_dept.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
+        st.plotly_chart(fig_dept, use_container_width=True)
+
+    with c2:
+        ot_stats = (
+            df.groupby("OverTime")
+            .agg(Total=("Attrition", "count"), Left=("Attrition", "sum"))
+            .reset_index()
+        )
+        ot_stats["Attrition Rate (%)"] = (ot_stats["Left"] / ot_stats["Total"] * 100).round(2)
+        fig_ot = px.bar(
+            ot_stats,
+            x="OverTime",
+            y="Attrition Rate (%)",
+            text="Attrition Rate (%)",
+            hover_data=["Total", "Left"],
+            color="OverTime",
+            color_discrete_map={"No": "#10b981", "Yes": "#ef4444"},
+            title="Attrition Rate (%) by OverTime",
+        )
+        fig_ot.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
+        st.plotly_chart(fig_ot, use_container_width=True)
+
+    st.subheader("👨‍💼 Attrition Rate & Headcount by Job Role")
+    role_stats = (
+        df.groupby("JobRole")
+        .agg(Total=("Attrition", "count"), Left=("Attrition", "sum"))
         .reset_index()
     )
-
-    department.columns = [
-        "Department",
-        "Employees"
-    ]
-
-    fig = px.bar(
-        department,
-        x="Department",
-        y="Employees",
-        text="Employees",
-        title="Department-wise Employee Count"
+    role_stats["Attrition Rate (%)"] = (role_stats["Left"] / role_stats["Total"] * 100).round(2)
+    role_chart = px.bar(
+        role_stats.sort_values("Attrition Rate (%)", ascending=True),
+        x="Attrition Rate (%)",
+        y="JobRole",
+        orientation="h",
+        text="Attrition Rate (%)",
+        hover_data=["Total", "Left"],
+        color="Attrition Rate (%)",
+        color_continuous_scale="Reds",
+        title="Attrition Rate (%) by Job Role",
     )
+    role_chart.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
+    st.plotly_chart(role_chart, use_container_width=True)
 
-    st.plotly_chart(
-        fig,
-        use_container_width=True
-    )
-    st.subheader("📌 Attrition Distribution")
-
-    pie = px.pie(
-        df,
-    names="Attrition",
-    title="Employee Attrition",
-    color="Attrition"
-)
-
-    st.plotly_chart(
-        pie,
-        use_container_width=True
-    )
     st.divider()
 
-    st.subheader("🏢 Attrition by Department")
+    d1, d2 = st.columns(2)
+    with d1:
+        age_chart = px.histogram(
+            df_plot,
+            x="Age",
+            color="AttritionLabel",
+            barmode="overlay",
+            nbins=20,
+            color_discrete_map={"Stayed": "#10b981", "Left": "#ef4444"},
+            title="Age Distribution by Attrition",
+        )
+        st.plotly_chart(age_chart, use_container_width=True)
 
-    dept_attrition = (
-        df.groupby("Department")["Attrition"]
-    .sum()
-    .reset_index()
-    )
+    with d2:
+        income_chart = px.histogram(
+            df_plot,
+            x="MonthlyIncome",
+            color="AttritionLabel",
+            barmode="overlay",
+            nbins=25,
+            color_discrete_map={"Stayed": "#10b981", "Left": "#ef4444"},
+            title="Monthly Income Distribution by Attrition",
+        )
+        st.plotly_chart(income_chart, use_container_width=True)
 
-    dept_chart = px.bar(
-        dept_attrition,
-        x="Department",
-        y="Attrition",
-        text="Attrition",
-        color="Department",
-        title="Employees Left by Department"
-    )
-
-    st.plotly_chart(
-        dept_chart,
-        use_container_width=True
-    )
     st.divider()
-
-    st.subheader("👨‍💼 Attrition by Job Role")
-
-    job_attrition = (
-        df.groupby("JobRole")["Attrition"]
-        .sum()
-        .reset_index()
-    )
-
-    job_chart = px.bar(
-        job_attrition,
-        x="JobRole",
-        y="Attrition",
-        color="JobRole",
-        text="Attrition",
-        title="Attrition by Job Role"
-    )
-
-    st.plotly_chart(
-        job_chart,
-        use_container_width=True
-    )
-    st.divider()
-
-    st.subheader("👥 Employee Age Distribution")
-
-    age_chart = px.histogram(
-        df,
-        x="Age",
-        nbins=20,
-        title="Age Distribution"
-    )
-
-    st.plotly_chart(
-        age_chart,
-        use_container_width=True
-    )
-    st.divider()
-
-    st.subheader("💰 Monthly Income Distribution")
-
-    income_chart = px.histogram(
-        df,
-        x="MonthlyIncome",
-        nbins=25,
-        title="Monthly Income Distribution"
-    )
-
-    st.plotly_chart(
-        income_chart,
-        use_container_width=True
-    )
-    st.divider()
-
-    st.subheader("🔥 Feature Correlation Heatmap")
-
-    numeric_df = df.select_dtypes(include=["int64", "float64"])
-
-    corr = numeric_df.corr().round(2)
-
-    heatmap = ff.create_annotated_heatmap(
-        z=corr.values,
-        x=list(corr.columns),
-        y=list(corr.index),
-        annotation_text=corr.values,
-        showscale=True
-    )
-
-    st.plotly_chart(
-        heatmap,
-        use_container_width=True
-    ) 
+    with st.expander("🔥 Numeric Feature Correlation Heatmap", expanded=False):
+        numeric_df = df.drop(columns=["EmployeeID"]).select_dtypes(include=["int64", "float64"])
+        corr = numeric_df.corr().round(2)
+        heatmap = ff.create_annotated_heatmap(
+            z=corr.values,
+            x=list(corr.columns),
+            y=list(corr.index),
+            annotation_text=corr.values,
+            colorscale="RdBu",
+            showscale=True,
+        )
+        heatmap.update_layout(height=750)
+        st.plotly_chart(heatmap, use_container_width=True)

@@ -1,177 +1,88 @@
-import streamlit as st
-import pandas as pd
-import joblib
-import plotly.express as px
 from pathlib import Path
 
-# ----------------------------
-# Home Page Function
-# ----------------------------
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+
+
 def show_home():
-
-    # Base directory
     BASE_DIR = Path(__file__).resolve().parent.parent
-
-    # Load Dataset
     data_path = BASE_DIR / "data" / "Palo Alto Networks.csv"
+
     df = pd.read_csv(data_path)
+    df_display = df.copy()
+    df_display["AttritionLabel"] = df_display["Attrition"].map({0: "Stayed", 1: "Left"})
 
-    # Load Model
-    model_path = BASE_DIR / "models" / "employee_attrition_model.pkl"
-    model = joblib.load(model_path)
-
-    # Your remaining code starts here...
     st.title("🏠 HR Attrition Dashboard")
+    st.caption("Workforce Overview, Calibrated Attrition Risk & Model Transparency")
 
-    # ----------------------------
-    # Page Title
-    # ----------------------------
-    st.title("🏠 HR Attrition Dashboard")
-    st.caption(
-    "AI-Powered Employee Attrition Prediction & Workforce Analytics"
-)
-
-    st.markdown("""
-    Welcome to the **Employee Attrition Prediction Dashboard**.
-
-    This dashboard provides HR teams with insights into employee attrition,
-    workforce statistics, and department-level analytics.
-    """)
-
-    st.markdown("---")
-
-    # ----------------------------
-    # KPI Cards
-    # ----------------------------
     total_employees = len(df)
-
-    employees_left = df["Attrition"].sum()
-
+    employees_left = int(df["Attrition"].sum())
     attrition_rate = (employees_left / total_employees) * 100
-
     avg_salary = df["MonthlyIncome"].mean()
 
     col1, col2, col3, col4 = st.columns(4)
+    col1.metric("👥 Total Employees", f"{total_employees:,}")
+    col2.metric("🚪 Employees Left", f"{employees_left:,}")
+    col3.metric("📈 Attrition Rate", f"{attrition_rate:.2f}%")
+    col4.metric("💰 Avg Monthly Income", f"₹{avg_salary:,.0f}")
 
-    col1.metric(
-        "👥 Total Employees",
-        total_employees
-    )
+    st.divider()
 
-    col2.metric(
-        "🚪 Employees Left",
-        employees_left
-    )
-
-    col3.metric(
-        "📈 Attrition Rate",
-        f"{attrition_rate:.2f}%"
-    )
-
-    col4.metric(
-        "💰 Avg Monthly Income",
-        f"₹{avg_salary:,.0f}"
-    )
-
-    st.markdown("---")
-
-    # ----------------------------
-    # Charts
-    # ----------------------------
     left_col, right_col = st.columns(2)
 
     with left_col:
-
-        st.subheader("Employee Attrition")
-
+        st.subheader("Attrition Distribution")
         pie = px.pie(
-            df,
-            names="Attrition",
-            title="Attrition Distribution",
-            color="Attrition",
-            color_discrete_sequence=["green", "red"]
+            df_display,
+            names="AttritionLabel",
+            title="Stayed vs. Left (Class Imbalance)",
+            color="AttritionLabel",
+            color_discrete_map={"Stayed": "#10b981", "Left": "#ef4444"},
+            hole=0.45,
         )
-
-        st.plotly_chart(
-            pie,
-            use_container_width=True
-        )
+        pie.update_traces(textposition="inside", textinfo="percent+label")
+        st.plotly_chart(pie, use_container_width=True)
 
     with right_col:
-
-        st.subheader("Department-wise Employees")
-
+        st.subheader("Workforce by Department")
         dept = (
-            df["Department"]
-            .value_counts()
-            .reset_index()
+            df_display.groupby(["Department", "AttritionLabel"])
+            .size()
+            .reset_index(name="Employees")
         )
-
-        dept.columns = [
-            "Department",
-            "Employees"
-        ]
-
         fig = px.bar(
             dept,
             x="Department",
             y="Employees",
-            text="Employees",
-            title="Employees by Department"
+            color="AttritionLabel",
+            barmode="stack",
+            color_discrete_map={"Stayed": "#10b981", "Left": "#ef4444"},
+            title="Department Headcount & Attrition",
         )
+        st.plotly_chart(fig, use_container_width=True)
 
-        st.plotly_chart(
-            fig,
-            use_container_width=True
-        )
-
-    st.markdown("---")
-
-    # ----------------------------
-    # Dataset Preview
-    # ----------------------------
-    st.subheader("Employee Dataset")
-
-    st.dataframe(
-        df,
-        use_container_width=True
-    )
-
-    st.markdown("---")
-
-    # ----------------------------
-    # Summary
-    # ----------------------------
-    st.subheader("Dashboard Summary")
-
-    st.info(
-        """
-        This dashboard provides a high-level overview of the employee dataset.
-
-        Use the navigation panel on the left to:
-
-        • Predict employee attrition
-
-        • Explore workforce analytics
-
-        • Understand model explainability
-
-        • Download reports
-        """
-    )
     st.divider()
+    st.subheader("Employee Dataset Preview")
 
-st.subheader("📌 About This Dashboard")
+    filter_col1, filter_col2 = st.columns(2)
+    with filter_col1:
+        dept_filter = st.multiselect(
+            "Filter by Department",
+            options=sorted(df["Department"].unique()),
+            default=sorted(df["Department"].unique()),
+        )
+    with filter_col2:
+        attr_filter = st.multiselect(
+            "Filter by Attrition",
+            options=["Stayed", "Left"],
+            default=["Stayed", "Left"],
+        )
 
-st.write("""
-This Employee Attrition Dashboard uses Machine Learning to predict
-whether an employee is likely to leave the organization.
+    filtered_df = df_display[
+        df_display["Department"].isin(dept_filter)
+        & df_display["AttritionLabel"].isin(attr_filter)
+    ].drop(columns=["AttritionLabel"])
 
-The dashboard helps HR professionals:
-
-- 👥 Monitor workforce statistics
-- 📈 Predict employee attrition
-- 📊 Analyze employee trends
-- 📉 Understand factors influencing attrition
-- 📄 Generate insights for decision making
-""")
+    st.caption(f"Showing {len(filtered_df):,} of {total_employees:,} employee records")
+    st.dataframe(filtered_df, use_container_width=True, height=340)

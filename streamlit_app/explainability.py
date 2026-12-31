@@ -1,104 +1,79 @@
-import streamlit as st
+import joblib
+import numpy as np
 import pandas as pd
 import plotly.express as px
-import joblib
+import streamlit as st
 from pathlib import Path
 
-def show_explainability():
+CATEGORICAL_COLUMNS = [
+    "BusinessTravel",
+    "Department",
+    "EducationField",
+    "Gender",
+    "JobRole",
+    "MaritalStatus",
+    "OverTime",
+]
 
+
+def show_explainability():
     st.title("📈 Model Explainability")
 
-    # ============================================
-    # Base Directory
-    # ============================================
-
     BASE_DIR = Path(__file__).resolve().parent.parent
+    pipeline = joblib.load(BASE_DIR / "models" / "attrition_pipeline.pkl")
 
-    # ============================================
-    # Load Model
-    # ============================================
+    preprocessor = pipeline.named_steps["preprocessor"]
+    classifier = pipeline.named_steps["classifier"]
 
-    model = joblib.load(
-        BASE_DIR / "models" / "employee_attrition_model.pkl"
-    )
+    num_features = list(preprocessor.transformers_[0][2])
+    cat_transformer = preprocessor.named_transformers_["cat"]
+    ohe = cat_transformer.named_steps["ohe"] if hasattr(cat_transformer, "named_steps") else cat_transformer
+    cat_features = list(ohe.get_feature_names_out(CATEGORICAL_COLUMNS))
+    all_features = num_features + cat_features
 
-    # ============================================
-    # Load Feature Columns
-    # ============================================
-
-    feature_columns = joblib.load(
-        BASE_DIR / "models" / "feature_columns.pkl"
-    )
-
-    st.success("Model Loaded Successfully!")
-    feature_path = (
-    Path(__file__).resolve().parent.parent
-    / "models"
-    / "feature_columns.pkl"
-)
-
-    feature_columns = joblib.load(feature_path)
-
-    importance = model.coef_[0]
-    import pandas as pd
+    coefs = classifier.coef_[0]
 
     importance_df = pd.DataFrame({
+        "Feature": all_features,
+        "Coefficient (Log-Odds)": coefs,
+        "Abs Coefficient": np.abs(coefs),
+        "Odds Ratio": np.exp(coefs),
+        "Type": [
+            "Numeric (per 1 SD)" if f in num_features else "Categorical (One-Hot)"
+            for f in all_features
+        ],
+    }).sort_values(by="Abs Coefficient", ascending=False)
 
-    "Feature": feature_columns,
+    st.success("Leak-Free Pipeline Loaded Successfully")
 
-    "Importance": importance
-
-})
-
-    importance_df["Absolute"] = importance_df["Importance"].abs()
-
-    importance_df = importance_df.sort_values(
-
-    by="Absolute",
-
-    ascending=False
-    )
-    st.subheader("Feature Importance")
-
+    st.subheader("Feature Coefficients (Standardized Numeric & One-Hot Categorical)")
     st.dataframe(
-        importance_df,
-        use_container_width=True
+        importance_df.round(4),
+        use_container_width=True,
     )
+
+    top_features = importance_df.head(15).sort_values(by="Coefficient (Log-Odds)")
     fig = px.bar(
-
-    importance_df.head(10),
-
-    x="Importance",
-
-    y="Feature",
-
-    orientation="h",
-
-    title="Top 10 Most Important Features"
-
-)
-
-    st.plotly_chart(
-
-        fig,
-
-        use_container_width=True
-
+        top_features,
+        x="Coefficient (Log-Odds)",
+        y="Feature",
+        color="Type",
+        orientation="h",
+        title="Top 15 Features by Absolute Logistic Regression Coefficient",
     )
+    st.plotly_chart(fig, use_container_width=True)
+
     st.divider()
-
-st.subheader("How to Interpret")
-
-st.info("""
-
-The model predicts whether an employee is likely to leave the organization.
-
-• Positive importance → increases attrition risk.
-
-• Negative importance → decreases attrition risk.
-
-The larger the absolute value, the greater the influence on the prediction.
-
-HR teams can use these insights to identify key factors affecting employee retention.
-
-""")
+    st.subheader("How to Interpret Safely")
+    st.info(
+        """
+        • **Numeric features** are standardized (`StandardScaler` fitted on training data only):
+          each coefficient represents the change in log-odds of attrition for a **1 standard deviation** increase.
+        • **Categorical features** are one-hot encoded (`OneHotEncoder`):
+          each coefficient reflects the log-odds difference for that category indicator (relative to the reference category for binary features, or L2-regularized category effect).
+        • **Positive coefficient (Odds Ratio > 1)** → associated with higher predicted attrition risk.
+        • **Negative coefficient (Odds Ratio < 1)** → associated with lower predicted attrition risk.
+        • **Association ≠ Causation**: These coefficients describe historical statistical associations
+          in the dataset and do not establish causal relationships.
+        """
+    )
