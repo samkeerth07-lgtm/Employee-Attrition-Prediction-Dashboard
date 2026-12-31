@@ -44,8 +44,6 @@ def show_explainability():
         ],
     }).sort_values(by="Abs Coefficient", ascending=False)
 
-    st.success("Leak-Free Pipeline Loaded Successfully")
-
     st.subheader("Feature Coefficients (Standardized Numeric & One-Hot Categorical)")
     st.dataframe(
         importance_df.round(4),
