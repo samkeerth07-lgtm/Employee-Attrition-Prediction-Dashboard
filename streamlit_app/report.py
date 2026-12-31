@@ -3,11 +3,13 @@ from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 
 
 def show_report():
     st.title("📄 Model Performance & Reliability Report")
+    st.caption("Leak-Free Evaluation, Imbalance Analysis, Probability Calibration & Threshold Trade-offs")
 
     BASE_DIR = Path(__file__).resolve().parent.parent
     data_path = BASE_DIR / "data" / "Palo Alto Networks.csv"
@@ -21,120 +23,231 @@ def show_report():
     primary_test = metrics["model_comparison"]["ohe_unweighted"]["test_default_0.50"]
     primary_cv = metrics["model_comparison"]["ohe_unweighted"]["cv_5fold"]
 
-    st.divider()
-    st.subheader("1. Dataset & Class Imbalance")
+    # ============================================
+    # Executive KPI Summary
+    # ============================================
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("🎯 Held-Out ROC-AUC", f"{primary_test['roc_auc']:.4f}")
+    k2.metric("📊 Held-Out PR-AUC", f"{primary_test['pr_auc']:.4f}")
+    k3.metric("⚖️ Brier Score (Calibration)", f"{primary_test['brier_score']:.4f}")
+    k4.metric("📉 Attrition Base Rate", f"{ds_info['attrition_rate_pct']:.2f}%")
 
-    col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Total Employees", ds_info["total_records"])
-    col2.metric("Stayed (0)", f"{ds_info['stayed_count']} ({100 - ds_info['attrition_rate_pct']:.2f}%)")
-    col3.metric("Left (1)", f"{ds_info['left_count']} ({ds_info['attrition_rate_pct']:.2f}%)")
-    col4.metric("Majority-Class Baseline Acc", f"{ds_info['majority_class_baseline_accuracy'] * 100:.2f}%")
-
-    st.warning(
-        f"Because only **{ds_info['attrition_rate_pct']:.2f}%** of employees left, "
-        f"a naive model predicting 'Stayed' for everyone achieves "
-        f"**{ds_info['majority_class_baseline_accuracy'] * 100:.2f}%** accuracy with 0% recall. "
-        "Precision, Recall, F1-Score, ROC-AUC, and PR-AUC are therefore essential."
+    st.info(
+        f"**Class Imbalance Context:** Out of **{ds_info['total_records']:,}** employees, "
+        f"**{ds_info['stayed_count']:,} ({100 - ds_info['attrition_rate_pct']:.2f}%)** stayed and "
+        f"**{ds_info['left_count']:,} ({ds_info['attrition_rate_pct']:.2f}%)** left. "
+        f"A naive majority-class baseline achieves **{ds_info['majority_class_baseline_accuracy'] * 100:.2f}%** accuracy with **0% recall**, "
+        f"which is why Precision, Recall, F1, ROC-AUC, PR-AUC, and Calibration are tracked below."
     )
 
-    st.divider()
-    st.subheader("2. Held-Out Test Set Performance (Leak-Free OHE Logistic Regression)")
-
-    m1, m2, m3, m4, m5, m6 = st.columns(6)
-    m1.metric("Accuracy (@0.50)", f"{primary_test['accuracy'] * 100:.2f}%")
-    m2.metric("Precision (@0.50)", f"{primary_test['precision'] * 100:.2f}%")
-    m3.metric("Recall (@0.50)", f"{primary_test['recall'] * 100:.2f}%")
-    m4.metric("F1-Score (@0.50)", f"{primary_test['f1_score'] * 100:.2f}%")
-    m5.metric("ROC-AUC", f"{primary_test['roc_auc']:.4f}")
-    m6.metric("PR-AUC", f"{primary_test['pr_auc']:.4f}")
-
-    cv_df = pd.DataFrame([
-        {
-            "Metric": k.upper(),
-            "5-Fold CV Mean": v["mean"],
-            "5-Fold CV Std": v["std"],
-        }
-        for k, v in primary_cv.items()
+    tab_eval, tab_comp, tab_cal, tab_data = st.tabs([
+        "📊 Confusion Matrix & CV",
+        "🔬 Pipeline Comparison",
+        "🎯 Calibration & Risk Bands",
+        "📥 Dataset & Export",
     ])
-    st.write("**5-Fold Stratified Cross-Validation (Training Set, n=1,176):**")
-    st.dataframe(cv_df, use_container_width=True)
 
-    cm = primary_test["confusion_matrix"]
-    cm_matrix = [[cm["tn"], cm["fp"]], [cm["fn"], cm["tp"]]]
-    cm_fig = px.imshow(
-        cm_matrix,
-        x=["Predicted Stayed (0)", "Predicted Left (1)"],
-        y=["Actual Stayed (0)", "Actual Left (1)"],
-        text_auto=True,
-        color_continuous_scale="Blues",
-        title="Held-Out Test Set Confusion Matrix (n=294, Threshold = 0.50)",
-    )
-    st.plotly_chart(cm_fig, use_container_width=True)
+    # ============================================
+    # Tab 1: Interactive Threshold + Confusion Matrix + 5-Fold CV
+    # ============================================
+    with tab_eval:
+        thresh_map = {
+            "Screening Threshold (36.5% — OOF CV F1-Optimal)": "at_f1_optimal",
+            "Default Threshold (50.0%)": "at_0.50",
+            "High-Confidence Threshold (75.0%)": "at_0.75",
+        }
+        selected_label = st.selectbox(
+            "Inspect Held-Out Test Performance at Threshold (n = 294):",
+            list(thresh_map.keys()),
+        )
+        m = metrics["threshold_analysis_primary"][thresh_map[selected_label]]
 
-    st.divider()
-    st.subheader("3. Encoding & Class-Weighting Comparison (Test Set @ 0.50)")
+        c1, c2, c3, c4 = st.columns(4)
+        c1.metric("Accuracy", f"{m['accuracy'] * 100:.2f}%")
+        c2.metric("Precision", f"{m['precision'] * 100:.2f}%")
+        c3.metric("Recall", f"{m['recall'] * 100:.2f}%")
+        c4.metric("F1-Score", f"{m['f1_score'] * 100:.2f}%")
 
-    comp_rows = []
-    labels = {
-        "ohe_unweighted": "One-Hot + StandardScaler (Primary)",
-        "ohe_balanced": "One-Hot + StandardScaler (class_weight='balanced')",
-        "ordinal_unweighted": "Ordinal/Label + StandardScaler (Comparison)",
-    }
-    for key, label in labels.items():
-        m = metrics["model_comparison"][key]["test_default_0.50"]
-        comp_rows.append({
-            "Pipeline": label,
-            "Accuracy": m["accuracy"],
-            "Precision": m["precision"],
-            "Recall": m["recall"],
-            "F1-Score": m["f1_score"],
-            "ROC-AUC": m["roc_auc"],
-            "PR-AUC": m["pr_auc"],
-            "Brier Score (lower=better)": m["brier_score"],
-        })
-    st.dataframe(pd.DataFrame(comp_rows), use_container_width=True)
+        left_col, right_col = st.columns(2)
+        with left_col:
+            cm = m["confusion_matrix"]
+            cm_matrix = [[cm["tn"], cm["fp"]], [cm["fn"], cm["tp"]]]
+            cm_fig = px.imshow(
+                cm_matrix,
+                x=["Predicted Stayed (0)", "Predicted Left (1)"],
+                y=["Actual Stayed (0)", "Actual Left (1)"],
+                text_auto=True,
+                color_continuous_scale="Blues",
+                title=f"Confusion Matrix (Threshold = {m['threshold']:.2%})",
+            )
+            cm_fig.update_layout(coloraxis_showscale=False)
+            st.plotly_chart(cm_fig, use_container_width=True)
 
-    st.divider()
-    st.subheader("4. Probability Calibration & Risk Band Validation")
+        with right_col:
+            cv_rows = [
+                {
+                    "Metric": k.replace("_", " ").upper(),
+                    "Mean": v["mean"],
+                    "Std": v["std"],
+                }
+                for k, v in primary_cv.items()
+            ]
+            cv_df = pd.DataFrame(cv_rows)
+            cv_fig = px.bar(
+                cv_df,
+                x="Metric",
+                y="Mean",
+                error_y="Std",
+                text=cv_df["Mean"].map(lambda x: f"{x:.3f}"),
+                title="5-Fold Stratified CV (Training Set, n = 1,176)",
+                color="Metric",
+            )
+            cv_fig.update_traces(textposition="outside")
+            cv_fig.update_layout(showlegend=False, yaxis_range=[0, 1.05])
+            st.plotly_chart(cv_fig, use_container_width=True)
 
-    thresh_rows = []
-    for name, m in metrics["threshold_analysis_primary"].items():
-        thresh_rows.append({
-            "Threshold Setting": name,
-            "Threshold": m["threshold"],
-            "Accuracy": m["accuracy"],
-            "Precision": m["precision"],
-            "Recall": m["recall"],
-            "F1-Score": m["f1_score"],
-        })
-    st.write("**Threshold Sensitivity (Held-Out Test Set):**")
-    st.dataframe(pd.DataFrame(thresh_rows), use_container_width=True)
+    # ============================================
+    # Tab 2: Pipeline Comparison
+    # ============================================
+    with tab_comp:
+        labels = {
+            "ohe_unweighted": "OHE + StandardScaler (Primary)",
+            "ohe_engineered": "OHE + Engineered Features",
+            "ohe_balanced": "OHE + class_weight='balanced'",
+            "ordinal_unweighted": "Ordinal/Label + StandardScaler",
+        }
+        comp_rows = []
+        for key, label in labels.items():
+            if key not in metrics["model_comparison"]:
+                continue
+            tm = metrics["model_comparison"][key]["test_default_0.50"]
+            comp_rows.append({
+                "Pipeline": label,
+                "Accuracy": tm["accuracy"],
+                "Precision": tm["precision"],
+                "Recall": tm["recall"],
+                "F1-Score": tm["f1_score"],
+                "ROC-AUC": tm["roc_auc"],
+                "PR-AUC": tm["pr_auc"],
+                "Brier Score": tm["brier_score"],
+            })
+        comp_df = pd.DataFrame(comp_rows)
 
-    st.write("**Risk Band Validation (Held-Out Test Set, n=294):**")
-    band_df = pd.DataFrame(metrics["risk_band_validation_primary"])
-    st.dataframe(band_df, use_container_width=True)
+        melted = comp_df.melt(
+            id_vars="Pipeline",
+            value_vars=["Precision", "Recall", "F1-Score", "ROC-AUC", "PR-AUC"],
+            var_name="Metric",
+            value_name="Score",
+        )
+        comp_fig = px.bar(
+            melted,
+            x="Metric",
+            y="Score",
+            color="Pipeline",
+            barmode="group",
+            title="Test Set Comparison Across Candidate Pipelines (@ 0.50)",
+        )
+        comp_fig.update_layout(yaxis_range=[0, 1.0])
+        st.plotly_chart(comp_fig, use_container_width=True)
 
-    cal = metrics["calibration_primary_5bin_quantile"]
-    cal_df = pd.DataFrame({
-        "Mean Predicted Probability": cal["mean_predicted_probability"],
-        "Observed Attrition Fraction": cal["fraction_of_positives"],
-    })
-    cal_fig = px.line(
-        cal_df,
-        x="Mean Predicted Probability",
-        y="Observed Attrition Fraction",
-        markers=True,
-        title=f"Calibration Curve (5-Bin Quantile, Brier Score = {cal['brier_score']:.4f})",
-    )
-    cal_fig.add_shape(type="line", x0=0, y0=0, x1=1, y1=1, line=dict(dash="dash", color="gray"))
-    st.plotly_chart(cal_fig, use_container_width=True)
+        display_df = comp_df.copy()
+        for col in ["Accuracy", "Precision", "Recall", "F1-Score"]:
+            display_df[col] = display_df[col].map(lambda x: f"{x * 100:.2f}%")
+        for col in ["ROC-AUC", "PR-AUC", "Brier Score"]:
+            display_df[col] = display_df[col].map(lambda x: f"{x:.4f}")
+        st.dataframe(display_df, use_container_width=True, hide_index=True)
 
-    st.divider()
-    st.subheader("5. Download Dataset")
-    csv = dataset.to_csv(index=False)
-    st.download_button(
-        "📥 Download CSV",
-        csv,
-        file_name="employee_dataset.csv",
-        mime="text/csv",
-    )
+    # ============================================
+    # Tab 3: Calibration & Risk Bands
+    # ============================================
+    with tab_cal:
+        cal_col, band_col = st.columns(2)
+
+        with cal_col:
+            cal = metrics["calibration_primary_5bin_quantile"]
+            cal_fig = go.Figure()
+            cal_fig.add_trace(go.Scatter(
+                x=[0, 1],
+                y=[0, 1],
+                mode="lines",
+                name="Perfect Calibration",
+                line=dict(dash="dash", color="gray"),
+            ))
+            cal_fig.add_trace(go.Scatter(
+                x=cal["mean_predicted_probability"],
+                y=cal["fraction_of_positives"],
+                mode="lines+markers",
+                name="Primary OHE Model",
+                line=dict(color="#2563eb", width=3),
+                marker=dict(size=9),
+            ))
+            cal_fig.update_layout(
+                title=f"Reliability / Calibration Curve (Brier = {cal['brier_score']:.4f})",
+                xaxis_title="Mean Predicted Probability",
+                yaxis_title="Observed Attrition Fraction",
+                xaxis_range=[0, 1],
+                yaxis_range=[0, 1],
+            )
+            st.plotly_chart(cal_fig, use_container_width=True)
+
+        with band_col:
+            band_df = pd.DataFrame(metrics["risk_band_validation_primary"])
+            band_melted = band_df.melt(
+                id_vars=["band", "count", "actual_attrition"],
+                value_vars=["mean_predicted_probability", "observed_attrition_rate"],
+                var_name="Type",
+                value_name="Rate",
+            )
+            band_melted["Type"] = band_melted["Type"].map({
+                "mean_predicted_probability": "Mean Predicted Prob",
+                "observed_attrition_rate": "Observed Attrition Rate",
+            })
+            band_fig = px.bar(
+                band_melted,
+                x="band",
+                y="Rate",
+                color="Type",
+                barmode="group",
+                hover_data=["count", "actual_attrition"],
+                title="Risk Band Validation (Predicted vs. Observed)",
+            )
+            band_fig.update_layout(yaxis_range=[0, 1.05], xaxis_title="Risk Band")
+            st.plotly_chart(band_fig, use_container_width=True)
+
+        band_display = band_df.rename(columns={
+            "band": "Risk Band",
+            "count": "Test Employees",
+            "actual_attrition": "Actual Left",
+            "observed_attrition_rate": "Observed Rate",
+            "mean_predicted_probability": "Mean Predicted Prob",
+        }).copy()
+        band_display["Observed Rate"] = band_display["Observed Rate"].map(lambda x: f"{x * 100:.2f}%")
+        band_display["Mean Predicted Prob"] = band_display["Mean Predicted Prob"].map(lambda x: f"{x * 100:.2f}%")
+        st.dataframe(band_display, use_container_width=True, hide_index=True)
+
+    # ============================================
+    # Tab 4: Dataset & Export
+    # ============================================
+    with tab_data:
+        d1, d2, d3 = st.columns(3)
+        d1.metric("Total Records", f"{ds_info['total_records']:,}")
+        d2.metric("Train / Test Split", f"{ds_info['train_records']:,} / {ds_info['test_records']:,}")
+        d3.metric("Input Features", dataset.shape[1] - 2)
+
+        dl1, dl2 = st.columns(2)
+        with dl1:
+            st.download_button(
+                "📥 Download Employee Dataset (CSV)",
+                dataset.to_csv(index=False),
+                file_name="Palo_Alto_Networks_Attrition.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+        with dl2:
+            st.download_button(
+                "📥 Download Evaluation Metrics (JSON)",
+                json.dumps(metrics, indent=2),
+                file_name="evaluation_metrics.json",
+                mime="application/json",
+                use_container_width=True,
+            )
