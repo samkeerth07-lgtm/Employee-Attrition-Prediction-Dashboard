@@ -60,18 +60,3 @@ def show_explainability():
         title="Top 15 Features by Absolute Logistic Regression Coefficient",
     )
     st.plotly_chart(fig, use_container_width=True)
-
-    st.divider()
-    st.subheader("How to Interpret Safely")
-    st.info(
-        """
-        • **Numeric features** are standardized (`StandardScaler` fitted on training data only):
-          each coefficient represents the change in log-odds of attrition for a **1 standard deviation** increase.
-        • **Categorical features** are one-hot encoded (`OneHotEncoder`):
-          each coefficient reflects the log-odds difference for that category indicator (relative to the reference category for binary features, or L2-regularized category effect).
-        • **Positive coefficient (Odds Ratio > 1)** → associated with higher predicted attrition risk.
-        • **Negative coefficient (Odds Ratio < 1)** → associated with lower predicted attrition risk.
-        • **Association ≠ Causation**: These coefficients describe historical statistical associations
-          in the dataset and do not establish causal relationships.
-        """
-    )
